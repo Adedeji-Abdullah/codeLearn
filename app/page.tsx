@@ -122,11 +122,11 @@ export default function Home() {
   return (
     <div className="app-shell" id="overview">
       <aside className="sidebar">
-        <a className="brand" href="#overview" aria-label="Codewise home">
+        <a className="brand" href="#overview" aria-label="AL codelearn home">
           <span className="brand-mark">
             <Icon name="code" size={20} />
           </span>
-          <span>codewise<span className="brand-period">.</span></span>
+          <span>AL codelearn<span className="brand-period">.</span></span>
         </a>
 
         <div className="nav-label">MENU</div>
@@ -168,7 +168,7 @@ export default function Home() {
           <div className="sidebar-profile">
             <div className="avatar avatar-small">JD</div>
             <div className="profile-copy">
-              <strong>Jamie Davis</strong>
+              <strong>Guest</strong>
               <span>Free plan</span>
             </div>
             <Icon name="more" size={18} className="profile-more" />
@@ -201,8 +201,8 @@ export default function Home() {
           <main className="main-content">
             <section className="welcome-row">
               <div>
-                <p className="eyebrow">MONDAY, OCTOBER 21, 2024</p>
-                <h1>Good morning, Jamie <span className="wave">✦</span></h1>
+                <p className="eyebrow">{Date.now()}</p>
+                <h1>Good Day, Guest <span className="wave">✦</span></h1>
                 <p className="welcome-subtitle">A little progress each day adds up to big results.</p>
               </div>
               <button className="date-button" type="button">
@@ -216,9 +216,9 @@ export default function Home() {
               <div className="hero-copy">
                 <span className="hero-kicker"><span className="live-dot" /> PICK UP WHERE YOU LEFT OFF</span>
                 <h2 id="continue-title">Your next big idea<br />starts with a <em>line of code.</em></h2>
-                <p>Keep your momentum going. You’re making great progress in your learning path.</p>
-                <a className="hero-button" href="/learn">
-                  Continue learning
+                <p>Register for you to be able to keep track of your learnig with AL codelearn.  All the best <span className="avatar avatar-header">🧧</span></p>
+                <a className="hero-button" href="/register">
+                  Register now
                   <Icon name="arrow" size={17} />
                 </a>
               </div>

@@ -1,4 +1,31 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+This is a [Next.js](https://nextjs.org) application with an Express/MongoDB authentication API.
+
+## Google and GitHub sign-in
+
+Create OAuth applications with Google and GitHub, then add these values to the root `.env` file:
+
+```env
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+GITHUB_CLIENT_ID=
+GITHUB_CLIENT_SECRET=
+API_BASE_URL=http://localhost:8000
+FRONTEND_URL=http://localhost:3000
+NEXT_PUBLIC_API_URL=http://localhost:8000
+```
+
+Keep the existing `JWT_SECRET`, `MONGO_URL`, and `PORT` values. Register these callback URLs with each provider:
+
+- Google: `http://localhost:8000/auth/google/callback`
+- GitHub: `http://localhost:8000/auth/github/callback`
+
+Restart both the Next.js app and API after updating `.env`. For deployment, use the public HTTPS origins in the environment values and register the matching HTTPS callback URLs.
+
+## Video lesson access codes
+
+Video lessons are unlocked per learning path by entering a code. Keep the codes in the server-only root `.env` file; do not prefix these variables with `NEXT_PUBLIC_` or commit `.env`.
+
+Set one comma-separated list of exactly 50 unique codes for each learning path using the matching names in `.env.example`. The server validates codes without returning the lists to the browser. Restart Next.js after changing the values. A successful code unlocks that path's video lessons for the current page session.
 
 ## Getting Started
 
