@@ -505,7 +505,7 @@ export default function LearnWorkspace({
 
     async function verifyAccessToken() {
       try {
-        const response = await fetch("http://localhost:8000/me", {
+        const response = await fetch("https://codelearn-z8ow.onrender.com/me", {
           headers: { Authorization: `Bearer ${accessToken}` },
         });
 

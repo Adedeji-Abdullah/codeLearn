@@ -8,7 +8,7 @@ import codeUser from './models/user.js'
 
 const app = express()
 app.use(express.json())
-app.use(cors({ origin: ['http://localhost:3000'], allowedHeaders: ['Content-Type', 'Authorization']}))
+app.use(cors({ origin: ['http://localhost:3000', 'https://code-learn-alpha-black.vercel.app/'], allowedHeaders: ['Content-Type', 'Authorization']}))
 
 dotenv.config()
 

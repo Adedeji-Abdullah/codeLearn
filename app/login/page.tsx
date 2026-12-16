@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";
 
-const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL ?? "https://codelearn-z8ow.onrender.com";
 
 
 function EyeIcon({ hidden }: { hidden: boolean }) {
@@ -47,7 +47,7 @@ export default function RegisterPage() {
     event.preventDefault();
     setIsLoading(true)
     try {
-      const resp = await fetch("http://localhost:8000/login", {
+      const resp = await fetch("https://codelearn-z8ow.onrender.com/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
