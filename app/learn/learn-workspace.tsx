@@ -4,7 +4,18 @@ import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
-type LanguageId = "html" | "javascript" | "python" | "django" | "express" | "AI" | "mongodb" | "C" | "Php" | "Appwrite" | "TailwindCss";
+type LanguageId =
+  | "html"
+  | "javascript"
+  | "python"
+  | "django"
+  | "express"
+  | "AI"
+  | "mongodb"
+  | "C"
+  | "Php"
+  | "Appwrite"
+  | "TailwindCss";
 
 type Lesson = {
   title: string;
@@ -224,12 +235,18 @@ print(answer(question))
 
 # Try improving the response logic`,
     lessons: [
-      { title: "Understand how AI models work", detail: "AI concepts · Beginner" },
+      {
+        title: "Understand how AI models work",
+        detail: "AI concepts · Beginner",
+      },
       {
         title: "Write clear and useful prompts",
         detail: "Prompt engineering · Beginner",
       },
-      { title: "Structure model inputs and outputs", detail: "Data & responses · Beginner" },
+      {
+        title: "Structure model inputs and outputs",
+        detail: "Data & responses · Beginner",
+      },
       {
         title: "Build a small AI assistant",
         detail: "Practice project · Beginner",
@@ -258,7 +275,10 @@ console.log("Learner document:", learner);
         title: "Start with MongoDB documents",
         detail: "Collections & documents · Beginner",
       },
-      { title: "Create and update records", detail: "CRUD operations · Beginner" },
+      {
+        title: "Create and update records",
+        detail: "CRUD operations · Beginner",
+      },
       {
         title: "Filter and sort query results",
         detail: "MongoDB queries · Beginner",
@@ -457,7 +477,7 @@ export default function LearnWorkspace({
     C: languages[7].starterCode,
     Php: languages[8].starterCode,
     Appwrite: languages[9].starterCode,
-    TailwindCss: languages[10].starterCode
+    TailwindCss: languages[10].starterCode,
   });
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -503,8 +523,8 @@ export default function LearnWorkspace({
         console.log(result.user.name);
         setName(result.user.name);
         const firstChar = result.user.name.slice(0, 1);
-        const secondChar = result.user.name.split(" ")[1]?.slice(0, 1)
-        const secondChar2 = secondChar.toString()
+        const secondChar = result.user.name.split(" ")[1]?.slice(0, 1);
+        const secondChar2 = secondChar.toString();
         console.log("secondChar2" + secondChar2);
         // const secondChar = secondChar2.slice(0, 1);
         setName(firstChar + secondChar2);
@@ -565,10 +585,14 @@ export default function LearnWorkspace({
         return;
       }
 
-      setUnlockedLanguages((current) => new Set(current).add(activeLanguage.id));
+      setUnlockedLanguages((current) =>
+        new Set(current).add(activeLanguage.id),
+      );
       setAccessCode("");
     } catch {
-      setCodeError("Video access could not be verified. Check your connection and try again.");
+      setCodeError(
+        "Video access could not be verified. Check your connection and try again.",
+      );
     } finally {
       setIsCheckingCode(false);
     }
@@ -643,7 +667,9 @@ export default function LearnWorkspace({
                   <span className="studio-step">STEP 01</span>
                   <h2 id="language-heading">Choose what you want to learn</h2>
                 </div>
-                <span className="language-count">{languages.length} learning paths</span>
+                <span className="language-count">
+                  {languages.length} learning paths
+                </span>
               </div>
               <div
                 className="language-options"
@@ -835,13 +861,16 @@ export default function LearnWorkspace({
                     <div className="video-disclaimer">
                       <Icon name="external" size={13} />
                       <span>
-                        Video links open matching {activeLanguage.label} lessons on
-                        YouTube.
+                        Video links open matching {activeLanguage.label} lessons
+                        on YouTube.
                       </span>
                     </div>
                   </>
                 ) : (
-                  <form className="video-access-form" onSubmit={unlockVideoLessons}>
+                  <form
+                    className="video-access-form"
+                    onSubmit={unlockVideoLessons}
+                  >
                     <label htmlFor="video-access-code">
                       Enter a {activeLanguage.label} access code to unlock these
                       video lessons.
@@ -858,9 +887,29 @@ export default function LearnWorkspace({
                         type="password"
                         value={accessCode}
                       />
-                      <button disabled={isCheckingCode || !accessCode.trim()} type="submit">
-                        {isCheckingCode ? "Checking..." : "Unlock videos"}
-                      </button>
+                      <div className="video-access-actions">
+                        <button
+                          className="video-access-unlock"
+                          disabled={isCheckingCode || !accessCode.trim()}
+                          type="submit"
+                        >
+                          {isCheckingCode ? "Checking..." : "Unlock videos"}
+                        </button>
+                        <button
+                          className="video-access-get-code"
+                          type="button"
+                          onClick={() => {
+                            console.log(activeLanguage);
+                            const phone = "2348012345678"; // Your number with country code, no '+' or spaces
+                            const message =
+                              `Hello! I would like to make an inquiry for ${activeLanguage.name}`;
+                            const url = `https://wa.me/2347046378687?text=${encodeURIComponent(message)}`;
+                            window.open(url, "_blank", "noopener,noreferrer");
+                          }}
+                        >
+                          {"Get code"}
+                        </button>
+                      </div>
                     </div>
                     {codeError ? (
                       <p className="video-access-error" role="alert">

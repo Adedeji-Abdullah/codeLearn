@@ -201,7 +201,7 @@ export default function Home() {
           <main className="main-content">
             <section className="welcome-row">
               <div>
-                <p className="eyebrow">{Date.now()}</p>
+                <p className="eyebrow">YOUR LEARNING OVERVIEW</p>
                 <h1>Good Day, Guest <span className="wave">✦</span></h1>
                 <p className="welcome-subtitle">A little progress each day adds up to big results.</p>
               </div>

@@ -2442,12 +2442,12 @@ button {
 
 .video-access-controls {
   display: flex;
-  gap: 8px;
+  flex-direction: column;
+  gap: 9px;
 }
 
 .video-access-controls input {
   min-width: 0;
-  flex: 1;
   border: 1px solid #e3e1ed;
   border-radius: 7px;
   padding: 9px 10px;
@@ -2461,20 +2461,55 @@ button {
   outline: 2px solid #8d78e433;
 }
 
-.video-access-controls button {
-  flex: 0 0 auto;
-  border: 0;
+.video-access-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.video-access-actions button {
+  min-height: 32px;
+  border: 1px solid transparent;
   border-radius: 7px;
-  background: #7662d1;
   padding: 0 12px;
-  color: #fff;
   cursor: pointer;
   font: inherit;
   font-size: 9px;
   font-weight: 650;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease,
+    transform 140ms ease;
 }
 
-.video-access-controls button:disabled {
+.video-access-unlock {
+  background: #7662d1;
+  color: #fff;
+}
+
+.video-access-unlock:hover:not(:disabled) {
+  background: #6651c2;
+  transform: translateY(-1px);
+}
+
+.video-access-get-code {
+  border-color: #ded8f5;
+  background: #fff;
+  color: #6f5bc7;
+}
+
+.video-access-get-code:hover:not(:disabled) {
+  border-color: #bfb2ee;
+  background: #f5f2ff;
+}
+
+.video-access-actions button:focus-visible {
+  outline: 2px solid #8d78e4;
+  outline-offset: 2px;
+}
+
+.video-access-actions button:disabled {
   cursor: not-allowed;
   opacity: 0.6;
 }
