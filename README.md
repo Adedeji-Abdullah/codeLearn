@@ -1,63 +1,163 @@
-This is a [Next.js](https://nextjs.org) application with an Express/MongoDB authentication API.
+# AL codelearn
 
-## Google and GitHub sign-in
+A learning platform (LMS) for programming courses. Learners buy courses with **Paystack**, watch **YouTube** lessons with rich text notes, track their **progress**, and earn a **certificate** when they finish. Admins build courses from the browser.
 
-Create OAuth applications with Google and GitHub, then add these values to the root `.env` file:
-
-```env
-GOOGLE_CLIENT_ID=
-GOOGLE_CLIENT_SECRET=
-GITHUB_CLIENT_ID=
-GITHUB_CLIENT_SECRET=
-API_BASE_URL=https://codelearn-z8ow.onrender.com
-FRONTEND_URL=http://localhost:3000
-NEXT_PUBLIC_API_URL=https://codelearn-z8ow.onrender.com
+```
+codelearn/
+├── backend/          Express + TypeScript REST API (auth, courses, payments, progress, certificates)
+├── frontend/         Next.js 16 app (the website)
+└── docker-compose.yml  local MongoDB
 ```
 
-Keep the existing `JWT_SECRET`, `MONGO_URL`, and `PORT` values. Register these callback URLs with each provider:
+---
 
-- Google: `https://codelearn-z8ow.onrender.com/auth/google/callback`
-- GitHub: `https://codelearn-z8ow.onrender.com/auth/github/callback`
+## How the pieces fit together
 
-Restart both the Next.js app and API after updating `.env`. For deployment, use the public HTTPS origins in the environment values and register the matching HTTPS callback URLs.
+```
+Browser ──► Next.js (frontend, :3000) ──/api/*──► Express API (backend, :4000) ──► MongoDB
+```
 
-## Video lesson access codes
+* The browser **only ever talks to the frontend**. Next.js forwards every `/api/*` request to the backend (see `rewrites` in `frontend/next.config.ts`).
+  That makes the login cookie a normal "first-party" cookie, which is more secure and works in every browser.
+* **Authentication** uses [better-auth](https://www.better-auth.com). It runs inside the backend (`backend/src/lib/auth.ts`) under `/api/auth/*`, and the frontend uses its React client (`frontend/lib/auth-client.ts`).
+  It supports email + password, Google, and GitHub sign-in, email verification, and password reset.
 
-Video lessons are unlocked per learning path by entering a code. Keep the codes in the server-only root `.env` file; do not prefix these variables with `NEXT_PUBLIC_` or commit `.env`.
+### The data model
 
-Set one comma-separated list of exactly 50 unique codes for each learning path using the matching names in `.env.example`. The server validates codes without returning the lists to the browser. Restart Next.js after changing the values. A successful code unlocks that path's video lessons for the current page session.
+```
+Course ──< Module ──< Lesson          (admins create these)
+  │
+  └──< Enrollment >── User           (created after a verified payment, or instantly for free courses)
+          │
+User ──< LessonProgress              (one per completed lesson → progress %)
+User ──< Certificate                 (issued automatically at 100%)
+User ──< Payment                     (every Paystack attempt)
+```
 
-## Getting Started
+Each course belongs to a **programming language** (e.g. "JavaScript"). Admins can type any language, so any kind of course can be created.
 
-First, run the development server:
+---
+
+## Getting started (local development)
+
+**You need:** Node.js 20.18+ and Docker (for MongoDB). You can also use a MongoDB Atlas URL instead of Docker.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+# 1. Start MongoDB
+docker compose up -d
+
+# 2. Install dependencies for both apps
+npm run install:all
+
+# 3. Create your env files, then fill them in
+cp backend/.env.example backend/.env
+cp frontend/.env.example frontend/.env.local
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+In `backend/.env`, set at least:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+* `BETTER_AUTH_SECRET`: generate one with `openssl rand -base64 32`
+* `PAYSTACK_SECRET_KEY`: your **test** secret key (`sk_test_...`) from the Paystack dashboard
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+# 4. Run both apps (two terminals)
+npm run dev:backend     # http://localhost:4000
+npm run dev:frontend    # http://localhost:3000
+```
 
-## Learn More
+### Create your admin account and starter courses
 
-To learn more about Next.js, take a look at the following resources:
+1. Open http://localhost:3000/register and sign up. In development, the verification email is **printed in the backend terminal**.
+2. Make yourself an admin:
+   ```bash
+   npm --prefix backend run make-admin -- you@example.com
+   ```
+3. Sign out and in again. You'll see **Admin** in the sidebar.
+4. Optional: load one starter course per language (from the original app):
+   ```bash
+   npm --prefix backend run seed
+   ```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+---
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Features
 
-## Deploy on Vercel
+| Area | Where |
+| --- | --- |
+| Sign up / sign in / Google / GitHub / forgot password | `frontend/app/login`, `register`, `forgot-password`, `reset-password` |
+| Dashboard: streak, XP, weekly activity, daily goal, leaderboard, your courses | `frontend/app/dashboard-home.tsx`, API `GET /api/me/dashboard` |
+| Course catalog filtered by language and search | `frontend/app/courses` |
+| Course page + curriculum + buy / enroll | `frontend/app/courses/[slug]` |
+| Lesson player (YouTube video, rich text notes, mark complete, next/previous) | `frontend/app/courses/[slug]/lessons/[lessonId]` |
+| Paystack checkout → callback → verification | `frontend/app/payments/callback`, `backend/src/modules/payments` |
+| Certificates (static printable template, public verification link) | `frontend/app/certificates` |
+| Code Studio practice playground | `frontend/app/learn` |
+| Admin: courses, modules, lessons (rich text editor), learners, payments | `frontend/app/admin`, `backend/src/modules/admin` |
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+---
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Payments (Paystack)
+
+1. The learner clicks **Buy**. The backend creates a `pending` Payment using the price **from the database**, never a price sent by the browser.
+2. The learner pays on Paystack's own page.
+3. Paystack redirects to `/payments/callback?reference=...` **and** calls our webhook.
+4. Either way, the backend calls Paystack's **verify** API, checks the amount and currency match, and only then enrolls the learner. Doing this twice is harmless.
+
+Set the webhook URL in the Paystack dashboard to `https://<your-backend-domain>/api/payments/webhook`. Webhooks are rejected unless their HMAC-SHA512 signature is valid.
+
+Prices are stored in **kobo** (₦1 = 100 kobo). Admins type prices in naira, and the API converts them.
+
+---
+
+## Security: what's in place and why
+
+| Protection | Where |
+| --- | --- |
+| Passwords hashed (scrypt), sessions in httpOnly cookies, OAuth with state + PKCE | better-auth (`backend/src/lib/auth.ts`) |
+| Users can't make themselves admin (`role` has `input: false`) | `backend/src/lib/auth.ts` |
+| Every input validated with zod; unknown fields rejected | `backend/src/middleware/validate.ts`, `*.schemas.ts` |
+| NoSQL injection blocked (`sanitizeFilter`) | `backend/src/config/db.ts`, `lib/query.ts` |
+| CSRF: changes only accepted from our own origin | `backend/src/middleware/origin-check.ts` |
+| Rate limiting (stricter on login and payments) | `backend/src/middleware/rate-limit.ts`, better-auth `rateLimit` |
+| Stored XSS: rich text sanitized with an allow-list | `backend/src/lib/sanitize.ts` |
+| Only real YouTube video IDs can be embedded | `backend/src/lib/youtube.ts` |
+| Paid lessons only served to enrolled users / admins | `backend/src/modules/courses/course.service.ts` |
+| Payment amount + currency verified with Paystack; webhook signature checked | `backend/src/modules/payments` |
+| Security headers (helmet on the API, headers on the site) | `backend/src/app.ts`, `frontend/next.config.ts` |
+| Errors never leak stack traces; secrets redacted from logs | `middleware/error-handler.ts`, `lib/logger.ts` |
+| Open-redirect safe `?next=` after login | `frontend/lib/safe-redirect.ts` |
+| Env vars validated on startup | `backend/src/config/env.ts` |
+
+---
+
+## Useful commands
+
+```bash
+npm test                                   # backend tests (in-memory MongoDB, Paystack mocked)
+npm run lint                               # frontend lint + backend type-check
+npm run build                              # production builds of both apps
+npm --prefix backend run make-admin -- a@b.com [--revoke]
+npm --prefix backend run seed
+```
+
+---
+
+## Deploying
+
+**Backend** (Render, Railway, a VPS...): build `npm run build`, start `npm start`, and set every variable from `backend/.env.example`:
+
+* `NODE_ENV=production`
+* `BETTER_AUTH_URL` and `FRONTEND_URL` = your **frontend** URL (e.g. `https://codelearn.vercel.app`)
+* `TRUST_PROXY_HOPS=1` behind a platform proxy
+* SMTP settings, so verification and reset emails are actually sent (email verification is required in production)
+
+**Frontend** (Vercel): set `BACKEND_URL` to the backend URL **before building**.
+
+**OAuth callback URLs** (use the frontend domain, because auth is proxied through it):
+
+* Google: `https://<frontend>/api/auth/callback/google`
+* GitHub: `https://<frontend>/api/auth/callback/github`
+
+### Migrating from the old version
+
+The old app stored passwords **in plain text** in the `codeusers` collection. They are not migrated: existing users should sign up again (or use Google/GitHub with the same email). Drop the old `codeusers` collection once you're done. The old video access codes and WhatsApp purchase flow are replaced by Paystack enrollments.

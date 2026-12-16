@@ -1,0 +1,6 @@
+{
+  // Used by `npm run build`: compiles only the app code (not tests) into dist/.
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "rootDir": "src", "outDir": "dist" },
+  "include": ["src"]
+}
