@@ -4,14 +4,13 @@
  *   GET /api/me/dashboard      everything the dashboard shows (stats, streak, activity...)
  *   GET /api/me/courses        courses I'm enrolled in, with progress
  *   GET /api/me/certificates   certificates I've earned
- *   GET /api/me/payments       my payment history
  *
  * Profile data itself (name, email, avatar) comes from better-auth's session.
  */
 import { Router } from "express";
 import { z } from "zod";
 import type { Types } from "mongoose";
-import { Certificate, Course, Enrollment, Lesson, LessonProgress, Payment, User } from "../../models/index.js";
+import { Certificate, Course, Enrollment, Lesson, LessonProgress, User } from "../../models/index.js";
 import { toObjectId, trusted } from "../../lib/query.js";
 import { currentUser, requireAuth } from "../../middleware/auth.js";
 import { parse } from "../../middleware/validate.js";
@@ -186,23 +185,4 @@ meRouter.get("/certificates", async (req, res) => {
     .sort({ issuedAt: -1 })
     .lean();
   res.json({ certificates: certificates.map(toCertificateDto) });
-});
-
-meRouter.get("/payments", async (req, res) => {
-  const payments = await Payment.find({ user: toObjectId(currentUser(req).id) })
-    .sort({ createdAt: -1 })
-    .limit(50)
-    .populate<{ course: { title: string; slug: string } | null }>("course", "title slug")
-    .lean();
-  res.json({
-    payments: payments.map((payment) => ({
-      reference: payment.reference,
-      amount: payment.amount,
-      currency: payment.currency,
-      status: payment.status,
-      paidAt: payment.paidAt?.toISOString() ?? null,
-      createdAt: payment.createdAt.toISOString(),
-      course: payment.course ? { title: payment.course.title, slug: payment.course.slug } : null,
-    })),
-  });
 });

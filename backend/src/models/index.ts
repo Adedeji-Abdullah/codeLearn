@@ -4,6 +4,6 @@ export * from "./course.js";
 export * from "./module.js";
 export * from "./lesson.js";
 export * from "./enrollment.js";
-export * from "./payment.js";
+export * from "./access-code.js";
 export * from "./lesson-progress.js";
 export * from "./certificate.js";

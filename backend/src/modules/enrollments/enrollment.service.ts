@@ -21,14 +21,13 @@ export async function isEnrolled(userId: string, courseId: Types.ObjectId): Prom
 export async function enrollUser(input: {
   userId: string;
   courseId: Types.ObjectId;
-  source: "payment" | "free" | "admin";
-  paymentId?: Types.ObjectId;
+  source: "access_code" | "payment" | "free" | "admin";
 }) {
   const filter = { user: toObjectId(input.userId), course: input.courseId };
   try {
     await Enrollment.updateOne(
       filter,
-      { $setOnInsert: { source: input.source, payment: input.paymentId ?? null } },
+      { $setOnInsert: { source: input.source } },
       { upsert: true },
     );
   } catch (error) {

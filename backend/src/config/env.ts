@@ -7,7 +7,7 @@
  * here, once, at startup.
  *
  * Why validate? If a required secret is missing we want the server to refuse to
- * start with a clear message - not to crash later in the middle of a payment.
+ * start with a clear message - not to crash later during a request.
  *
  * Usage anywhere else:  import { env } from "../config/env.js";
  */
@@ -51,7 +51,7 @@ const envSchema = z.object({
    */
   BETTER_AUTH_URL: z.url(),
 
-  /** Where the Next.js app lives. Used for redirects (payments, emails). */
+  /** Where the Next.js app lives. Used for emails. */
   FRONTEND_URL: z.url(),
 
   /** Extra origins allowed to call the API (comma separated). FRONTEND_URL is always allowed. */
@@ -62,11 +62,6 @@ const envSchema = z.object({
   GOOGLE_CLIENT_SECRET: z.string().optional(),
   GITHUB_CLIENT_ID: z.string().optional(),
   GITHUB_CLIENT_SECRET: z.string().optional(),
-
-  // --- Paystack ---
-  /** Secret key from https://dashboard.paystack.com/#/settings/developers (sk_test_... or sk_live_...) */
-  PAYSTACK_SECRET_KEY: z.string().startsWith("sk_", "PAYSTACK_SECRET_KEY should start with sk_"),
-  PAYSTACK_BASE_URL: z.url().default("https://api.paystack.co"),
 
   // --- Email (optional). Without SMTP settings, emails are printed to the console in development. ---
   SMTP_HOST: z.string().optional(),

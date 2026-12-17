@@ -8,8 +8,6 @@ declare global {
   namespace Express {
     interface Request {
       auth?: AuthSession;
-      /** The exact bytes of the request body. Only set for the Paystack webhook. */
-      rawBody?: Buffer;
     }
   }
 }

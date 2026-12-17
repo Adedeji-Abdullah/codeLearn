@@ -60,8 +60,8 @@ courseRouter.post("/:courseId/enroll", requireAuth, async (req, res) => {
 
   const course = await Course.findOne({ _id: toObjectId(courseId), isPublished: true }).lean();
   if (!course) throw notFound("Course not found");
-  // SECURITY: paid courses can ONLY be unlocked by a verified payment.
-  if (course.price > 0) throw badRequest("This course must be purchased", "PAYMENT_REQUIRED");
+  // SECURITY: paid courses can ONLY be unlocked with a valid access code.
+  if (course.price > 0) throw badRequest("Redeem an access code to unlock this course.", "ACCESS_CODE_REQUIRED");
   if (await isEnrolled(user.id, course._id)) throw conflict("You are already enrolled", "ALREADY_ENROLLED");
 
   await enrollUser({ userId: user.id, courseId: course._id, source: "free" });

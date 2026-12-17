@@ -22,6 +22,8 @@ export interface CourseDoc {
   summary: string;
   /** Long description from the rich text editor. Sanitized HTML. */
   description: string;
+  /** Validated YouTube playlist ID. Only returned to enrolled learners/admins. */
+  youtubePlaylistId: string | null;
   level: CourseLevel;
   /** Price in the currency's SUBUNIT (kobo for NGN). 0 means the course is free. */
   price: number;
@@ -40,6 +42,7 @@ const courseSchema = new Schema<CourseDoc>(
     language: { type: String, required: true, trim: true, maxlength: 50, index: true },
     summary: { type: String, default: "", maxlength: 300 },
     description: { type: String, default: "" },
+    youtubePlaylistId: { type: String, default: null, match: /^[A-Za-z0-9_-]{10,100}$/ },
     level: { type: String, enum: COURSE_LEVELS, default: "beginner" },
     price: { type: Number, required: true, min: 0, validate: Number.isInteger },
     currency: { type: String, enum: ["NGN"], default: "NGN" },

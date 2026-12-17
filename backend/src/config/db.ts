@@ -2,7 +2,7 @@
  * Database connection (MongoDB via Mongoose).
  *
  * Mongoose gives us "models" (schemas + helper methods) for our own data:
- * courses, lessons, payments... better-auth talks to the SAME database through
+ * courses, lessons, enrollments... better-auth talks to the SAME database through
  * the native MongoDB driver, which we borrow from Mongoose's connection.
  */
 import mongoose from "mongoose";

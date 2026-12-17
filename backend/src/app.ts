@@ -17,10 +17,10 @@ import { createLoadSession } from "./middleware/auth.js";
 import { errorHandler, notFoundHandler } from "./middleware/error-handler.js";
 import { createOriginCheck } from "./middleware/origin-check.js";
 import { apiLimiter } from "./middleware/rate-limit.js";
+import { accessCodeRouter } from "./modules/access-codes/access-code.routes.js";
 import { adminRouter } from "./modules/admin/admin.routes.js";
 import { certificateRouter } from "./modules/certificates/certificate.routes.js";
 import { courseRouter } from "./modules/courses/course.routes.js";
-import { paymentRouter, paystackWebhookHandler } from "./modules/payments/payment.routes.js";
 import { progressRouter } from "./modules/progress/progress.routes.js";
 import { meRouter } from "./modules/users/me.routes.js";
 
@@ -47,22 +47,11 @@ export function createApp(auth: Auth): Express {
     res.json({ status: "ok" });
   });
 
-  // ── 4. Paystack webhook (needs the RAW body to check the signature) ───────
-  app.post(
-    "/api/payments/webhook",
-    express.raw({ type: "application/json", limit: "1mb" }),
-    (req, _res, next) => {
-      req.rawBody = Buffer.isBuffer(req.body) ? req.body : undefined;
-      next();
-    },
-    paystackWebhookHandler,
-  );
-
-  // ── 5. better-auth routes (/api/auth/*) ────────────────────────────────────
+  // ── 4. better-auth routes (/api/auth/*) ────────────────────────────────────
   // Must be mounted BEFORE express.json(): better-auth reads the body itself.
   app.all("/api/auth/*splat", toNodeHandler(auth));
 
-  // ── 6. Everything else ─────────────────────────────────────────────────────
+  // ── 5. Everything else ─────────────────────────────────────────────────────
   app.use(express.json({ limit: "1mb" }));
   app.use("/api", apiLimiter);
   app.use("/api", createOriginCheck(allowedOrigins)); // CSRF protection
@@ -71,11 +60,11 @@ export function createApp(auth: Auth): Express {
   app.use("/api/courses", courseRouter);
   app.use("/api/lessons", progressRouter);
   app.use("/api/certificates", certificateRouter);
-  app.use("/api/payments", paymentRouter);
+  app.use("/api/access-codes", accessCodeRouter);
   app.use("/api/me", meRouter);
   app.use("/api/admin", adminRouter);
 
-  // ── 7. Not found + error handler (always last) ─────────────────────────────
+  // ── 6. Not found + error handler (always last) ─────────────────────────────
   app.use(notFoundHandler);
   app.use(errorHandler);
 

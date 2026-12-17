@@ -19,22 +19,22 @@
  *   PUT    /api/admin/modules/:moduleId/lessons/order
  *   PATCH  /api/admin/lessons/:lessonId
  *   DELETE /api/admin/lessons/:lessonId
- * Learners & payments
+ * Learners & access codes
  *   GET    /api/admin/courses/:courseId/students
  *   POST   /api/admin/courses/:courseId/students  { email } - give someone free access
- *   GET    /api/admin/payments
+ *   POST   /api/admin/access-codes                { courseId, email } - issue a one-time paid-course code
  */
 import { Router } from "express";
 import { z } from "zod";
 import type { Types } from "mongoose";
 import {
+  AccessCode,
   Certificate,
   Course,
   CourseModule,
   Enrollment,
   Lesson,
   LessonProgress,
-  Payment,
   User,
   type LessonDoc,
 } from "../../models/index.js";
@@ -44,6 +44,7 @@ import { sanitizeRichText, toPlainText } from "../../lib/sanitize.js";
 import { slugify } from "../../lib/slug.js";
 import { currentUser, requireAdmin, requireAuth } from "../../middleware/auth.js";
 import { objectId, parse } from "../../middleware/validate.js";
+import { issueAccessCode } from "../access-codes/access-code.service.js";
 import { getCourseStats, toCourseSummaryDto } from "../courses/course.service.js";
 import { enrollUser } from "../enrollments/enrollment.service.js";
 import { getProgressForCourses, syncCourseCompletion } from "../progress/progress.service.js";
@@ -51,6 +52,7 @@ import {
   courseInput,
   courseUpdate,
   grantAccessInput,
+  issueAccessCodeInput,
   lessonInput,
   lessonUpdate,
   moduleInput,
@@ -111,19 +113,15 @@ async function resyncCourseCompletions(courseId: Types.ObjectId) {
 // ───────────────────────────── Dashboard numbers ─────────────────────────────
 
 adminRouter.get("/stats", async (_req, res) => {
-  const [courses, published, learners, enrollments, revenue, certificates] = await Promise.all([
+  const [courses, published, learners, enrollments, certificates] = await Promise.all([
     Course.countDocuments(),
     Course.countDocuments({ isPublished: true }),
     User.countDocuments(),
     Enrollment.countDocuments(),
-    Payment.aggregate<{ total: number }>([
-      { $match: { status: "success" } },
-      { $group: { _id: null, total: { $sum: "$amount" } } },
-    ]),
     Certificate.countDocuments(),
   ]);
   res.json({
-    stats: { courses, published, learners, enrollments, revenueKobo: revenue[0]?.total ?? 0, certificates },
+    stats: { courses, published, learners, enrollments, certificates },
   });
 });
 
@@ -161,6 +159,7 @@ adminRouter.post("/courses", async (req, res) => {
     language: input.language,
     summary: input.summary || toPlainText(description).slice(0, 300),
     description,
+    youtubePlaylistId: input.youtubePlaylistUrl,
     level: input.level,
     price: nairaToKobo(input.priceNaira),
     isPublished: input.isPublished,
@@ -182,6 +181,7 @@ adminRouter.get("/courses/:courseId", async (req, res) => {
     course: {
       ...toCourseSummaryDto(course.toObject(), stats.get(course._id.toString())!),
       description: course.description,
+      youtubePlaylistUrl: course.youtubePlaylistId ? `https://www.youtube.com/playlist?list=${course.youtubePlaylistId}` : "",
       priceNaira: course.price / 100,
       modules: modules.map((module) => ({
         id: module._id.toString(),
@@ -206,6 +206,7 @@ adminRouter.patch("/courses/:courseId", async (req, res) => {
   if (input.language !== undefined) course.language = input.language;
   if (input.summary !== undefined) course.summary = input.summary;
   if (input.description !== undefined) course.description = sanitizeRichText(input.description);
+  if (input.youtubePlaylistUrl !== undefined) course.youtubePlaylistId = input.youtubePlaylistUrl;
   if (input.level !== undefined) course.level = input.level;
   if (input.priceNaira !== undefined) course.price = nairaToKobo(input.priceNaira);
   if (input.isPublished !== undefined) course.isPublished = input.isPublished;
@@ -228,6 +229,7 @@ adminRouter.delete("/courses/:courseId", async (req, res) => {
     Lesson.deleteMany({ course: course._id }),
     CourseModule.deleteMany({ course: course._id }),
     LessonProgress.deleteMany({ course: course._id }),
+    AccessCode.deleteMany({ course: course._id }),
   ]);
   await course.deleteOne();
   res.status(204).end();
@@ -371,7 +373,30 @@ adminRouter.delete("/lessons/:lessonId", async (req, res) => {
   res.status(204).end();
 });
 
-// ─────────────────────────── Learners & payments ────────────────────────────
+// ────────────────────────── Learners & access codes ─────────────────────────
+
+adminRouter.post("/access-codes", async (req, res) => {
+  const admin = currentUser(req);
+  const { courseId, email } = parse(issueAccessCodeInput, req.body);
+  const [course, user] = await Promise.all([
+    Course.findById(toObjectId(courseId)),
+    User.findOne({ email }).select("_id").lean(),
+  ]);
+  if (!course) throw notFound("Course not found");
+  if (!course.isPublished) throw conflict("Publish the course before issuing access codes.", "COURSE_NOT_PUBLISHED");
+  if (course.price <= 0) throw badRequest("Access codes are only for paid courses.", "COURSE_IS_FREE");
+  if (!user) throw notFound("No account uses that email. Ask the learner to sign up first.");
+  if (await Enrollment.exists({ user: user._id, course: course._id })) {
+    throw conflict("This learner already has access to the course.", "ALREADY_ENROLLED");
+  }
+
+  const accessCode = await issueAccessCode({
+    userId: user._id.toString(),
+    courseId: course._id.toString(),
+    adminId: admin.id,
+  });
+  res.status(201).json({ accessCode });
+});
 
 adminRouter.get("/courses/:courseId/students", async (req, res) => {
   const { courseId } = parse(courseIdParam, req.params);
@@ -419,35 +444,4 @@ adminRouter.post("/courses/:courseId/students", async (req, res) => {
 
   await enrollUser({ userId: user._id.toString(), courseId: course._id, source: "admin" });
   res.status(201).json({ enrolled: true });
-});
-
-adminRouter.get("/payments", async (req, res) => {
-  const { page, pageSize } = parse(paginationQuery, req.query);
-  const [total, payments] = await Promise.all([
-    Payment.countDocuments(),
-    Payment.find()
-      .sort({ createdAt: -1 })
-      .skip((page - 1) * pageSize)
-      .limit(pageSize)
-      .populate<{ course: { title: string } | null }>("course", "title")
-      .populate<{ user: { name: string; email: string } | null }>("user", "name email")
-      .lean(),
-  ]);
-
-  res.json({
-    payments: payments.map((payment) => ({
-      reference: payment.reference,
-      amount: payment.amount,
-      currency: payment.currency,
-      status: payment.status,
-      channel: payment.channel,
-      paidAt: payment.paidAt?.toISOString() ?? null,
-      createdAt: payment.createdAt.toISOString(),
-      course: payment.course?.title ?? "Deleted course",
-      learner: payment.user ? { name: payment.user.name, email: payment.user.email } : null,
-    })),
-    total,
-    page,
-    pageSize,
-  });
 });

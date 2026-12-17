@@ -7,7 +7,7 @@
 import { Types } from "mongoose";
 import { Certificate, Course, Enrollment, Lesson, LessonProgress, User } from "../../models/index.js";
 import { toObjectId } from "../../lib/query.js";
-import { randomBytes } from "node:crypto";
+import { generateCode } from "../../lib/code.js";
 
 export interface CourseProgress {
   completedLessons: number;
@@ -70,11 +70,7 @@ export async function getCompletedLessonIds(userId: string, courseId: Types.Obje
 
 /** Generates a hard-to-guess certificate code like "CL-7F3K-9QXM-2HDP". */
 export function generateCertificateCode(): string {
-  // No 0/O/1/I so codes are easy to read and type.
-  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const bytes = randomBytes(12);
-  const chars = Array.from(bytes, (byte) => alphabet[byte % alphabet.length]).join("");
-  return `CL-${chars.slice(0, 4)}-${chars.slice(4, 8)}-${chars.slice(8, 12)}`;
+  return generateCode();
 }
 
 /**

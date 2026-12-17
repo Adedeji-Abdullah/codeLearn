@@ -1,32 +1,17 @@
 /**
  * End-to-end tests of the API: the whole learner journey plus security checks.
- * Paystack is mocked so no real money (or network) is involved.
+ * The manual access-code flow is exercised without external services.
  */
-import { createHmac } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import request from "supertest";
 import type { Express } from "express";
 import { ORIGIN, signUp, startTestApp, stopTestApp } from "./helpers.js";
-import { Payment, User } from "../src/models/index.js";
-
-// Replace the real Paystack calls with fakes we control.
-vi.mock("../src/lib/paystack.js", async (importOriginal) => {
-  const original = await importOriginal<typeof import("../src/lib/paystack.js")>();
-  return {
-    ...original,
-    initializeTransaction: vi.fn(async (input: { reference: string }) => ({
-      authorization_url: `https://checkout.paystack.com/${input.reference}`,
-      access_code: "fake",
-      reference: input.reference,
-    })),
-    verifyTransaction: vi.fn(),
-  };
-});
-const paystack = await import("../src/lib/paystack.js");
+import { AccessCode, Enrollment, User } from "../src/models/index.js";
 
 let app: Express;
 let admin: ReturnType<typeof request.agent>;
 let learner: ReturnType<typeof request.agent>;
+let codeLearner: ReturnType<typeof request.agent>;
 let courseId: string;
 let courseSlug: string;
 let lessonIds: string[] = [];
@@ -35,6 +20,7 @@ beforeAll(async () => {
   app = await startTestApp();
   admin = await signUp(app, { email: "admin@example.com", name: "Ada Admin", admin: true });
   learner = await signUp(app, { email: "learner@example.com", name: "Lola Learner" });
+  codeLearner = await signUp(app, { email: "code-learner@example.com", name: "Code Learner" });
 });
 
 afterAll(async () => {
@@ -73,6 +59,7 @@ describe("admin builds a course", () => {
         title: "JavaScript Essentials",
         language: "JavaScript",
         description: "<p>Learn JS</p><script>alert('xss')</script>",
+        youtubePlaylistUrl: "https://www.youtube.com/playlist?list=PL1234567890",
         priceNaira: 5000,
         isPublished: true,
       });
@@ -104,6 +91,14 @@ describe("admin builds a course", () => {
       expect(lessonRes.body.lesson.content).not.toContain("onerror");
       lessonIds.push(lessonRes.body.lesson.id);
     }
+  });
+
+  it("only exposes the YouTube playlist to enrolled learners and admins", async () => {
+    const adminView = await admin.get(`/api/admin/courses/${courseId}`);
+    expect(adminView.body.course.youtubePlaylistUrl).toBe("https://www.youtube.com/playlist?list=PL1234567890");
+
+    const publicView = await request(app).get(`/api/courses/${courseSlug}`);
+    expect(publicView.body.course.youtubePlaylistId).toBeNull();
   });
 
   it("rejects non-YouTube video links", async () => {
@@ -138,84 +133,85 @@ describe("catalog and access control", () => {
   it("refuses free enrollment into a paid course", async () => {
     const response = await learner.post(`/api/courses/${courseId}/enroll`).set("Origin", ORIGIN);
     expect(response.status).toBe(400);
-    expect(response.body.error.code).toBe("PAYMENT_REQUIRED");
+    expect(response.body.error.code).toBe("ACCESS_CODE_REQUIRED");
+  });
+});
+
+describe("manual WhatsApp access codes", () => {
+  let code = "";
+
+  it("only issues codes to an existing account", async () => {
+    const response = await admin
+      .post("/api/admin/access-codes")
+      .set("Origin", ORIGIN)
+      .send({ courseId, email: "not-registered@example.com" });
+
+    expect(response.status).toBe(404);
+  });
+
+  it("allows an admin to issue a code for a registered learner and paid course", async () => {
+    const response = await admin
+      .post("/api/admin/access-codes")
+      .set("Origin", ORIGIN)
+      .send({ courseId, email: "learner@example.com" });
+
+    expect(response.status).toBe(201);
+    code = response.body.accessCode;
+    expect(code).toMatch(/^CL-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);
+
+    const user = await User.findOne({ email: "learner@example.com" }).select("_id").lean();
+    const stored = await AccessCode.findOne({ user: user?._id }).lean();
+    expect(stored?.codeHash).not.toBe(code);
+    expect(stored?.redeemedAt).toBeNull();
+  });
+
+  it("does not let another learner redeem the code", async () => {
+    const response = await codeLearner.post("/api/access-codes/redeem").set("Origin", ORIGIN).send({ code });
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe("INVALID_ACCESS_CODE");
+  });
+
+  it("unlocks the paid course for its assigned learner and consumes the code", async () => {
+    const response = await learner
+      .post("/api/access-codes/redeem")
+      .set("Origin", ORIGIN)
+      .send({ code: code.toLowerCase() });
+
+    expect(response.status).toBe(200);
+    expect(response.body.courseSlug).toBe(courseSlug);
+    const courseDetail = await learner.get(`/api/courses/${courseSlug}`);
+    expect(courseDetail.body.course.youtubePlaylistId).toBe("PL1234567890");
+    expect((await AccessCode.findOne().lean())?.redeemedAt).toBeInstanceOf(Date);
+    const enrolledCourses = await learner.get("/api/me/courses");
+    expect(enrolledCourses.body.courses[0]).toMatchObject({ id: courseId });
+    expect((await Enrollment.findOne().lean())?.source).toBe("access_code");
+    expect((await learner.get(`/api/courses/${courseSlug}/lessons/${lessonIds[1]}`)).status).toBe(200);
+
+    const reused = await learner.post("/api/access-codes/redeem").set("Origin", ORIGIN).send({ code });
+    expect(reused.status).toBe(400);
+    expect(reused.body.error.code).toBe("INVALID_ACCESS_CODE");
+  });
+
+  it("rejects malformed codes and blocks non-admin code issuance", async () => {
+    const malformed = await learner.post("/api/access-codes/redeem").set("Origin", ORIGIN).send({ code: "guess-me" });
+    expect(malformed.status).toBe(400);
+
+    const forbidden = await learner
+      .post("/api/admin/access-codes")
+      .set("Origin", ORIGIN)
+      .send({ courseId, email: "learner@example.com" });
+    expect(forbidden.status).toBe(403);
   });
 });
 
 describe("CSRF protection", () => {
   it("blocks state-changing requests from other websites", async () => {
     const response = await learner
-      .post("/api/payments/checkout")
+      .post("/api/access-codes/redeem")
       .set("Origin", "https://evil.example")
-      .send({ courseId });
+      .send({ code: "CL-AAAA-AAAA-AAAA" });
     expect(response.status).toBe(403);
     expect(response.body.error.code).toBe("CSRF_BLOCKED");
-  });
-});
-
-describe("payments with Paystack", () => {
-  let reference: string;
-
-  it("starts checkout using the price from the database", async () => {
-    const response = await learner.post("/api/payments/checkout").set("Origin", ORIGIN).send({ courseId, amount: 1 });
-    // `amount` is not part of the schema... but checkout ignores the body except courseId.
-    expect(response.status).toBe(201);
-    reference = response.body.reference;
-    expect(response.body.authorizationUrl).toContain(reference);
-    expect(vi.mocked(paystack.initializeTransaction)).toHaveBeenCalledWith(expect.objectContaining({ amount: 500_000 }));
-  });
-
-  it("does NOT enroll when the paid amount is wrong", async () => {
-    vi.mocked(paystack.verifyTransaction).mockResolvedValueOnce({
-      id: 1, status: "success", reference, amount: 100, currency: "NGN", paid_at: new Date().toISOString(),
-      channel: "card", customer: { email: "learner@example.com" }, metadata: {},
-    });
-    const response = await learner.get(`/api/payments/verify/${reference}`);
-    expect(response.body.status).toBe("failed");
-    const locked = await learner.get(`/api/courses/${courseSlug}/lessons/${lessonIds[1]}`);
-    expect(locked.status).toBe(403);
-  });
-
-  it("enrolls after a verified, correct payment (and is idempotent)", async () => {
-    const checkout = await learner.post("/api/payments/checkout").set("Origin", ORIGIN).send({ courseId });
-    reference = checkout.body.reference;
-    vi.mocked(paystack.verifyTransaction).mockResolvedValue({
-      id: 2, status: "success", reference, amount: 500_000, currency: "NGN", paid_at: new Date().toISOString(),
-      channel: "card", customer: { email: "learner@example.com" }, metadata: {},
-    });
-
-    const first = await learner.get(`/api/payments/verify/${reference}`);
-    const second = await learner.get(`/api/payments/verify/${reference}`);
-    expect(first.body).toMatchObject({ status: "success", courseSlug });
-    expect(second.body.status).toBe("success");
-
-    const unlocked = await learner.get(`/api/courses/${courseSlug}/lessons/${lessonIds[1]}`);
-    expect(unlocked.status).toBe(200);
-    expect(unlocked.body.access).toBe("enrolled");
-  });
-
-  it("hides other people's payments", async () => {
-    const response = await admin.get(`/api/payments/verify/${reference}`);
-    expect(response.status).toBe(404);
-  });
-
-  it("rejects webhooks with a bad signature and accepts signed ones", async () => {
-    const body = JSON.stringify({ event: "charge.success", data: { reference } });
-    const bad = await request(app)
-      .post("/api/payments/webhook")
-      .set("Content-Type", "application/json")
-      .set("x-paystack-signature", "nope")
-      .send(body);
-    expect(bad.status).toBe(401);
-
-    const signature = createHmac("sha512", process.env.PAYSTACK_SECRET_KEY!).update(body).digest("hex");
-    const good = await request(app)
-      .post("/api/payments/webhook")
-      .set("Content-Type", "application/json")
-      .set("x-paystack-signature", signature)
-      .send(body);
-    expect(good.status).toBe(200);
-    expect((await Payment.findOne({ reference }).lean())?.status).toBe("success");
   });
 });
 
@@ -246,7 +242,7 @@ describe("progress and certificates", () => {
     expect(response.status).toBe(403);
   });
 
-  it("won't delete a course people paid for", async () => {
+  it("won't delete a course with enrolled learners", async () => {
     const response = await admin.delete(`/api/admin/courses/${courseId}`).set("Origin", ORIGIN);
     expect(response.status).toBe(409);
   });
@@ -254,7 +250,10 @@ describe("progress and certificates", () => {
 
 describe("input hardening", () => {
   it("rejects NoSQL-injection style payloads", async () => {
-    const response = await learner.post("/api/payments/checkout").set("Origin", ORIGIN).send({ courseId: { $gt: "" } });
+    const response = await learner
+      .post("/api/access-codes/redeem")
+      .set("Origin", ORIGIN)
+      .send({ code: { $gt: "" } });
     expect(response.status).toBe(400);
   });
 

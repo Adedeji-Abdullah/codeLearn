@@ -19,12 +19,11 @@ export const apiLimiter = rateLimit({
   message: { error: { message: "Too many requests, please slow down.", code: "RATE_LIMITED" } },
 });
 
-/** Stricter limit for endpoints that talk to Paystack. */
-export const paymentLimiter = rateLimit({
-  windowMs: 60 * 1000,
-  limit: 20,
+export const accessCodeLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
   standardHeaders: "draft-8",
   legacyHeaders: false,
   skip: skipInTests,
-  message: { error: { message: "Too many payment attempts, please wait a minute.", code: "RATE_LIMITED" } },
+  message: { error: { message: "Too many access-code attempts, please wait before trying again.", code: "RATE_LIMITED" } },
 });

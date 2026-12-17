@@ -7,7 +7,7 @@
  */
 import { z } from "zod";
 import { COURSE_LEVELS } from "../../models/index.js";
-import { extractYouTubeId } from "../../lib/youtube.js";
+import { extractYouTubeId, extractYouTubePlaylistId } from "../../lib/youtube.js";
 import { objectId } from "../../middleware/validate.js";
 
 /** Max size of rich-text HTML we accept (~200 KB) - plenty for lesson notes. */
@@ -19,6 +19,20 @@ export const courseInput = z
     language: z.string().trim().min(1).max(50),
     summary: z.string().trim().max(300).default(""),
     description: z.string().max(RICH_TEXT_MAX).default(""),
+    youtubePlaylistUrl: z
+      .string()
+      .trim()
+      .max(300)
+      .transform((value, ctx) => {
+        if (value === "") return null;
+        const id = extractYouTubePlaylistId(value);
+        if (!id) {
+          ctx.addIssue({ code: "custom", message: "Enter a valid YouTube playlist URL" });
+          return z.NEVER;
+        }
+        return id;
+      })
+      .default(""),
     level: z.enum(COURSE_LEVELS).default("beginner"),
     /**
      * Price in NAIRA as typed by the admin (e.g. 5000 or 4999.99). We convert it
@@ -82,6 +96,13 @@ export const lessonUpdate = z
 export const reorderInput = z.object({ ids: z.array(objectId).min(1).max(500) }).strict();
 
 export const grantAccessInput = z.object({ email: z.email().toLowerCase() }).strict();
+
+export const issueAccessCodeInput = z
+  .object({
+    courseId: objectId,
+    email: z.email().toLowerCase(),
+  })
+  .strict();
 
 export const paginationQuery = z.object({
   page: z.coerce.number().int().min(1).default(1),

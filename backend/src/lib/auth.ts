@@ -11,7 +11,7 @@
  * All of its routes live under /api/auth/* (see app.ts). The frontend talks to
  * them through the better-auth React client (frontend/lib/auth-client.ts).
  *
- * Our own routes (courses, payments...) read the session with `getSession()`
+ * Our own routes (courses, enrollments...) read the session with `getSession()`
  * in middleware/auth.ts.
  */
 import { betterAuth } from "better-auth";

@@ -144,6 +144,7 @@ export async function getCourseDetail(slug: string, viewer: AuthUser | undefined
   return {
     ...toCourseSummaryDto(course, statsMap.get(course._id.toString())!),
     description: course.description,
+    youtubePlaylistId: viewerState?.isEnrolled || viewerState?.isAdmin ? course.youtubePlaylistId : null,
     modules: groupLessonsByModule(modules, lessons).map(({ module, lessons: moduleLessons }) => ({
       id: module._id.toString(),
       title: module.title,

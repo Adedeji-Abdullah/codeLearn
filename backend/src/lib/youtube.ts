@@ -10,6 +10,7 @@
  */
 
 const VIDEO_ID_PATTERN = /^[A-Za-z0-9_-]{11}$/;
+const PLAYLIST_ID_PATTERN = /^[A-Za-z0-9_-]{10,100}$/;
 const YOUTUBE_HOSTS = new Set([
   "youtube.com",
   "www.youtube.com",
@@ -19,6 +20,26 @@ const YOUTUBE_HOSTS = new Set([
   "www.youtube-nocookie.com",
   "youtu.be",
 ]);
+
+/** Returns the playlist ID from a YouTube playlist URL (or a bare playlist ID). */
+export function extractYouTubePlaylistId(input: string): string | null {
+  const value = input.trim();
+  if (PLAYLIST_ID_PATTERN.test(value)) return value;
+
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return null;
+  }
+
+  if ((url.protocol !== "https:" && url.protocol !== "http:") || !YOUTUBE_HOSTS.has(url.hostname.toLowerCase())) {
+    return null;
+  }
+
+  const playlistId = url.searchParams.get("list");
+  return playlistId && PLAYLIST_ID_PATTERN.test(playlistId) ? playlistId : null;
+}
 
 /**
  * Returns the video ID for any common YouTube link format, or null if the input
