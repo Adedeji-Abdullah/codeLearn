@@ -35,9 +35,10 @@ export async function sendMail(message: MailMessage): Promise<void> {
 
   if (!smtp) {
     if (isProduction) {
-      // In production a missing mailer is a configuration bug - make it loud.
+      // In production a missing mailer is a configuration bug - fail instead of
+      // falsely treating the email as sent.
       logger.error({ to: message.to, subject: message.subject }, "SMTP is not configured; email NOT sent");
-      return;
+      throw new Error("SMTP is not configured");
     }
     // Development: print the email so you can copy the link.
     logger.info(`\n📧 Email to ${message.to}\nSubject: ${message.subject}\n\n${message.text}\n`);

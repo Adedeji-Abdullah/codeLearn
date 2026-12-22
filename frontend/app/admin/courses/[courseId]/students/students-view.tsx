@@ -12,7 +12,7 @@ import { EmptyState, ErrorState, FormMessage, LoadingState } from "@/components/
 import { formatDate } from "@/lib/format";
 import { useAdminCourse, useAdminMutation, useAdminStudents } from "@/lib/queries";
 
-const sourceLabel = { payment: "Paid", free: "Free course", admin: "Granted by admin" } as const;
+const sourceLabel = { access_code: "WhatsApp access code", payment: "Paid", free: "Free course", admin: "Granted by admin" } as const;
 
 export function StudentsView() {
   const { courseId } = useParams<{ courseId: string }>();

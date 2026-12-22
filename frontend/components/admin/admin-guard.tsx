@@ -42,14 +42,14 @@ export function AdminPage({ breadcrumb, children }: { breadcrumb: string; childr
 }
 
 /** Tabs across the top of the admin area. */
-export function AdminTabs({ active }: { active: "courses" | "payments" }) {
+export function AdminTabs({ active }: { active: "courses" | "access-codes" }) {
   return (
     <nav className="admin-tabs" aria-label="Admin sections">
       <Link className={active === "courses" ? "active" : ""} href="/admin">
         Courses
       </Link>
-      <Link className={active === "payments" ? "active" : ""} href="/admin/payments">
-        Payments
+      <Link className={active === "access-codes" ? "active" : ""} href="/admin/access-codes">
+        Access codes
       </Link>
     </nav>
   );

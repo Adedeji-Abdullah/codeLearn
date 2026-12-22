@@ -12,6 +12,7 @@ const emptyCourse: CourseFormValues = {
   language: "",
   summary: "",
   description: "",
+  youtubePlaylistUrl: "",
   level: "beginner",
   priceNaira: 0,
   isPublished: false,

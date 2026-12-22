@@ -1,10 +1,10 @@
 # AL codelearn
 
-A learning platform (LMS) for programming courses. Learners buy courses with **Paystack**, watch **YouTube** lessons with rich text notes, track their **progress**, and earn a **certificate** when they finish. Admins build courses from the browser.
+A learning platform (LMS) for programming courses. Learners contact **WhatsApp** to arrange course payment, unlock a course with a one-time access code, watch **YouTube** lessons with rich text notes, track their **progress**, and earn a **certificate** when they finish. Admins build courses from the browser.
 
 ```
 codelearn/
-├── backend/          Express + TypeScript REST API (auth, courses, payments, progress, certificates)
+├── backend/          Express + TypeScript REST API (auth, courses, access codes, progress, certificates)
 ├── frontend/         Next.js 16 app (the website)
 └── docker-compose.yml  local MongoDB
 ```
@@ -27,11 +27,11 @@ Browser ──► Next.js (frontend, :3000) ──/api/*──► Express API (b
 ```
 Course ──< Module ──< Lesson          (admins create these)
   │
-  └──< Enrollment >── User           (created after a verified payment, or instantly for free courses)
+  └──< Enrollment >── User           (created after a redeemed access code, or instantly for free courses)
           │
 User ──< LessonProgress              (one per completed lesson → progress %)
 User ──< Certificate                 (issued automatically at 100%)
-User ──< Payment                     (every Paystack attempt)
+User ──< AccessCode                  (single-use, course-specific code)
 ```
 
 Each course belongs to a **programming language** (e.g. "JavaScript"). Admins can type any language, so any kind of course can be created.
@@ -57,7 +57,6 @@ cp frontend/.env.example frontend/.env.local
 In `backend/.env`, set at least:
 
 * `BETTER_AUTH_SECRET`: generate one with `openssl rand -base64 32`
-* `PAYSTACK_SECRET_KEY`: your **test** secret key (`sk_test_...`) from the Paystack dashboard
 
 ```bash
 # 4. Run both apps (two terminals)
@@ -89,23 +88,23 @@ npm run dev:frontend    # http://localhost:3000
 | Course catalog filtered by language and search | `frontend/app/courses` |
 | Course page + curriculum + buy / enroll | `frontend/app/courses/[slug]` |
 | Lesson player (YouTube video, rich text notes, mark complete, next/previous) | `frontend/app/courses/[slug]/lessons/[lessonId]` |
-| Paystack checkout → callback → verification | `frontend/app/payments/callback`, `backend/src/modules/payments` |
+| WhatsApp contact → one-time access-code redemption | `frontend/app/courses/[slug]`, `backend/src/modules/access-codes` |
 | Certificates (static printable template, public verification link) | `frontend/app/certificates` |
 | Code Studio practice playground | `frontend/app/learn` |
-| Admin: courses, modules, lessons (rich text editor), learners, payments | `frontend/app/admin`, `backend/src/modules/admin` |
+| Admin: courses, modules, lessons (rich text editor), learners, access codes | `frontend/app/admin`, `backend/src/modules/admin` |
 
 ---
 
-## Payments (Paystack)
+## WhatsApp access codes
 
-1. The learner clicks **Buy**. The backend creates a `pending` Payment using the price **from the database**, never a price sent by the browser.
-2. The learner pays on Paystack's own page.
-3. Paystack redirects to `/payments/callback?reference=...` **and** calls our webhook.
-4. Either way, the backend calls Paystack's **verify** API, checks the amount and currency match, and only then enrolls the learner. Doing this twice is harmless.
+1. The signed-in learner selects **Get code** on the paid course page; WhatsApp opens to **2347046378687** with the course and account email in the message.
+2. The learner reviews and sends the message, then follows the payment instructions in WhatsApp.
+3. After confirming payment, an admin issues a single-use code for that learner and course from **Admin → Access codes** and sends it to them.
+4. The learner redeems the code on the course page. Codes are tied to the learner's account, stored as hashes, and grant access to one course only. The course's YouTube playlist is then embedded on the page.
 
-Set the webhook URL in the Paystack dashboard to `https://<your-backend-domain>/api/payments/webhook`. Webhooks are rejected unless their HMAC-SHA512 signature is valid.
+WhatsApp does not send messages automatically; the button opens a prefilled message for the learner to send, and an admin verifies payment and sends the access code manually. Add a YouTube playlist URL in the course editor; the private playlist embed is only returned to enrolled learners and admins.
 
-Prices are stored in **kobo** (₦1 = 100 kobo). Admins type prices in naira, and the API converts them.
+Course prices are stored in **kobo** (₦1 = 100 kobo). Admins type prices in naira, and the API converts them.
 
 ---
 
@@ -118,11 +117,11 @@ Prices are stored in **kobo** (₦1 = 100 kobo). Admins type prices in naira, an
 | Every input validated with zod; unknown fields rejected | `backend/src/middleware/validate.ts`, `*.schemas.ts` |
 | NoSQL injection blocked (`sanitizeFilter`) | `backend/src/config/db.ts`, `lib/query.ts` |
 | CSRF: changes only accepted from our own origin | `backend/src/middleware/origin-check.ts` |
-| Rate limiting (stricter on login and payments) | `backend/src/middleware/rate-limit.ts`, better-auth `rateLimit` |
+| Rate limiting on login and access-code redemption | `backend/src/middleware/rate-limit.ts`, better-auth `rateLimit` |
 | Stored XSS: rich text sanitized with an allow-list | `backend/src/lib/sanitize.ts` |
 | Only real YouTube video IDs can be embedded | `backend/src/lib/youtube.ts` |
 | Paid lessons only served to enrolled users / admins | `backend/src/modules/courses/course.service.ts` |
-| Payment amount + currency verified with Paystack; webhook signature checked | `backend/src/modules/payments` |
+| One-time course access codes are account-bound, hashed, and rate-limited | `backend/src/modules/access-codes` |
 | Security headers (helmet on the API, headers on the site) | `backend/src/app.ts`, `frontend/next.config.ts` |
 | Errors never leak stack traces; secrets redacted from logs | `middleware/error-handler.ts`, `lib/logger.ts` |
 | Open-redirect safe `?next=` after login | `frontend/lib/safe-redirect.ts` |
@@ -133,7 +132,7 @@ Prices are stored in **kobo** (₦1 = 100 kobo). Admins type prices in naira, an
 ## Useful commands
 
 ```bash
-npm test                                   # backend tests (in-memory MongoDB, Paystack mocked)
+npm test                                   # backend tests (in-memory MongoDB)
 npm run lint                               # frontend lint + backend type-check
 npm run build                              # production builds of both apps
 npm --prefix backend run make-admin -- a@b.com [--revoke]
@@ -160,4 +159,4 @@ npm --prefix backend run seed
 
 ### Migrating from the old version
 
-The old app stored passwords **in plain text** in the `codeusers` collection. They are not migrated: existing users should sign up again (or use Google/GitHub with the same email). Drop the old `codeusers` collection once you're done. The old video access codes and WhatsApp purchase flow are replaced by Paystack enrollments.
+The old app stored passwords **in plain text** in the `codeusers` collection. They are not migrated: existing users should sign up again (or use Google/GitHub with the same email). Drop the old `codeusers` collection once you're done. WhatsApp contact and manual access-code redemption are supported on the current course pages.

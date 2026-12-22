@@ -45,6 +45,7 @@ export interface ModuleOutline {
 
 export interface CourseDetail extends CourseSummary {
   description: string;
+  youtubePlaylistId: string | null;
   modules: ModuleOutline[];
   viewer: {
     isEnrolled: boolean;
@@ -144,6 +145,7 @@ export interface AdminModule {
 
 export interface AdminCourse extends CourseSummary {
   description: string;
+  youtubePlaylistUrl: string;
   priceNaira: number;
   modules: AdminModule[];
 }
@@ -153,7 +155,6 @@ export interface AdminStats {
   published: number;
   learners: number;
   enrollments: number;
-  revenueKobo: number;
   certificates: number;
 }
 
@@ -161,22 +162,10 @@ export interface AdminStudent {
   userId: string;
   name: string;
   email: string;
-  source: "payment" | "free" | "admin";
+  source: "access_code" | "payment" | "free" | "admin";
   enrolledAt: string;
   completedAt: string | null;
   progress: CourseProgress;
-}
-
-export interface AdminPayment {
-  reference: string;
-  amount: number;
-  currency: string;
-  status: "pending" | "success" | "failed" | "abandoned";
-  channel: string | null;
-  paidAt: string | null;
-  createdAt: string;
-  course: string;
-  learner: { name: string; email: string } | null;
 }
 
 export interface Paginated {

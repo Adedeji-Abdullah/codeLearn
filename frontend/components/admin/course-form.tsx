@@ -14,6 +14,7 @@ export interface CourseFormValues {
   language: string;
   summary: string;
   description: string;
+  youtubePlaylistUrl: string;
   level: CourseLevel;
   priceNaira: number;
   isPublished: boolean;
@@ -102,6 +103,17 @@ export function CourseForm({
         <label className="register-field span-2">
           <span>Short summary (shown on course cards)</span>
           <input value={values.summary} onChange={(e) => set("summary", e.target.value)} maxLength={300} />
+        </label>
+
+        <label className="register-field span-2">
+          <span>YouTube playlist URL (shown after code unlock)</span>
+          <input
+            type="url"
+            value={values.youtubePlaylistUrl}
+            onChange={(e) => set("youtubePlaylistUrl", e.target.value)}
+            placeholder="https://www.youtube.com/playlist?list=..."
+            maxLength={300}
+          />
         </label>
 
         <div className="span-2">

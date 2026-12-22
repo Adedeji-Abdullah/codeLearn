@@ -44,10 +44,10 @@ function AdminDashboard() {
             </div>
           </article>
           <article className="stat-card">
-            <span className="stat-icon stat-green"><Icon name="card" size={18} /></span>
+            <span className="stat-icon stat-green"><Icon name="award" size={18} /></span>
             <div className="stat-info">
-              <span className="stat-label">Revenue</span>
-              <strong>{formatPrice(stats.data.revenueKobo).replace("Free", "₦0")} <small>{stats.data.certificates} certificates</small></strong>
+              <span className="stat-label">Certificates</span>
+              <strong>{stats.data.certificates} <small>issued</small></strong>
             </div>
           </article>
         </section>

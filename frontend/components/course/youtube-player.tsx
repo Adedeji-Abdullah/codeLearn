@@ -21,3 +21,21 @@ export function YouTubePlayer({ videoId, title }: { videoId: string; title: stri
     </div>
   );
 }
+
+const PLAYLIST_ID = /^[A-Za-z0-9_-]{10,100}$/;
+
+export function YouTubePlaylistPlayer({ playlistId, title }: { playlistId: string; title: string }) {
+  if (!PLAYLIST_ID.test(playlistId)) return null;
+  return (
+    <div className="video-frame">
+      <iframe
+        src={`https://www.youtube-nocookie.com/embed/videoseries?list=${encodeURIComponent(playlistId)}`}
+        title={title}
+        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+        allowFullScreen
+        referrerPolicy="strict-origin-when-cross-origin"
+        loading="lazy"
+      />
+    </div>
+  );
+}

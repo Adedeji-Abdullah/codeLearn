@@ -1,19 +1,21 @@
 "use client";
 
 /**
- * Course page: description, curriculum (modules -> lessons), and the buy / enroll
+ * Course page: description, curriculum (modules -> lessons), and the access / enroll
  * / continue button depending on who's looking.
  */
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
+import { useState, type FormEvent } from "react";
 import { AppShell } from "@/components/layout/app-shell";
 import { RichTextContent } from "@/components/course/rich-text-content";
+import { YouTubePlaylistPlayer } from "@/components/course/youtube-player";
 import { Icon } from "@/components/ui/icon";
 import { ErrorState, FormMessage, LoadingState } from "@/components/ui/states";
 import { useSession } from "@/lib/auth-client";
 import { formatMinutes, formatPrice, pluralize } from "@/lib/format";
 import { languageStyle } from "@/lib/languages";
-import { useCheckout, useCourse, useEnrollFree } from "@/lib/queries";
+import { useCourse, useEnrollFree, useRedeemAccessCode } from "@/lib/queries";
 import type { CourseDetail } from "@/lib/types";
 
 /** The first lesson the learner hasn't completed yet (or the very first lesson). */
@@ -28,8 +30,9 @@ function nextLessonId(course: CourseDetail): string | null {
 function EnrollPanel({ course }: { course: CourseDetail }) {
   const router = useRouter();
   const { data: session } = useSession();
-  const checkout = useCheckout();
   const enroll = useEnrollFree(course.slug);
+  const redeem = useRedeemAccessCode(course.slug);
+  const [accessCode, setAccessCode] = useState("");
   const viewer = course.viewer;
   const startLesson = nextLessonId(course);
 
@@ -66,7 +69,19 @@ function EnrollPanel({ course }: { course: CourseDetail }) {
     );
   }
 
-  const error = checkout.error ?? enroll.error;
+  const error = enroll.error;
+  const whatsappMessage = encodeURIComponent(
+    `Hello! I would like to get the access code for ${course.title} (${formatPrice(course.price)}). My AL codelearn account email is ${session.user.email}.`,
+  );
+  const whatsappUrl = `https://wa.me/2347046378687?text=${whatsappMessage}`;
+
+  function handleRedeem(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    redeem.mutate(accessCode.trim(), {
+      onSuccess: () => setAccessCode(""),
+    });
+  }
+
   return (
     <>
       {course.price === 0 ? (
@@ -83,17 +98,37 @@ function EnrollPanel({ course }: { course: CourseDetail }) {
           {enroll.isPending ? "Enrolling..." : "Enroll for free"} <Icon name="arrow" size={15} />
         </button>
       ) : (
-        <button
-          type="button"
-          className="primary-button wide"
-          disabled={checkout.isPending || checkout.isSuccess}
-          onClick={() => checkout.mutate(course.id)}
-        >
-          {checkout.isPending || checkout.isSuccess ? "Opening Paystack..." : `Buy for ${formatPrice(course.price)}`}
-          <Icon name="card" size={15} />
-        </button>
+        <a className="primary-button wide" href={whatsappUrl} target="_blank" rel="noopener noreferrer">
+          Get code <Icon name="arrow" size={15} />
+        </a>
       )}
-      {course.price > 0 ? <p className="muted-small center">Secure payment by Paystack. Lifetime access.</p> : null}
+      {course.price > 0 ? (
+        <>
+          <p className="muted-small center">
+            Message us on WhatsApp to arrange payment. After it&apos;s confirmed, you&apos;ll receive a course access code.
+          </p>
+          <form className="admin-form" onSubmit={handleRedeem}>
+            <label className="register-field">
+              <span>Already received an access code?</span>
+              <input
+                value={accessCode}
+                onChange={(event) => setAccessCode(event.target.value.toUpperCase())}
+                placeholder="CL-XXXX-XXXX-XXXX"
+                autoComplete="off"
+                maxLength={17}
+                required
+              />
+            </label>
+            <button type="submit" className="ghost-button wide" disabled={redeem.isPending}>
+              {redeem.isPending ? "Checking code..." : "Unlock this course"}
+            </button>
+            {redeem.error ? <FormMessage>{redeem.error.message}</FormMessage> : null}
+            {redeem.isSuccess && !viewer?.isEnrolled ? (
+              <FormMessage tone="success">Code accepted. Your course is unlocked.</FormMessage>
+            ) : null}
+          </form>
+        </>
+      ) : null}
       {viewer?.isAdmin ? <p className="muted-small center">You can preview every lesson as an admin.</p> : null}
       {error ? <FormMessage>{error.message}</FormMessage> : null}
     </>
@@ -155,6 +190,13 @@ function CourseBody({ course }: { course: CourseDetail }) {
             </div>
           </div>
         </section>
+
+        {course.youtubePlaylistId && canOpenAll ? (
+          <section className="panel">
+            <h2 className="panel-title">Course videos</h2>
+            <YouTubePlaylistPlayer playlistId={course.youtubePlaylistId} title={`${course.title} video playlist`} />
+          </section>
+        ) : null}
 
         {course.description ? (
           <section className="panel">

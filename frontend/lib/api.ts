@@ -2,7 +2,7 @@
  * A tiny wrapper around `fetch` for calling our backend API.
  *
  *   const data = await api<{ courses: CourseSummary[] }>("/courses");
- *   await api("/payments/checkout", { method: "POST", body: { courseId } });
+ *   await api("/access-codes/redeem", { method: "POST", body: { code } });
  *
  * - Paths are relative to /api (forwarded to the backend by next.config.ts).
  * - The session cookie is sent automatically (same origin).

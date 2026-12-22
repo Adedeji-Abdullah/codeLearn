@@ -23,5 +23,5 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   // Pages that need a signed-in user. (Certificates at /certificates/<code> stay public.)
-  matcher: ["/learn", "/my-courses", "/certificates", "/payments/:path*", "/admin/:path*", "/settings"],
+  matcher: ["/learn", "/my-courses", "/certificates", "/admin/:path*", "/settings"],
 };

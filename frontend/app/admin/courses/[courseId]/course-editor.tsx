@@ -194,12 +194,13 @@ function Editor({ course }: { course: AdminCourse }) {
           <h2 className="panel-title">Course details</h2>
           <CourseForm
             // Remount the form with fresh values after each save.
-            key={`${course.title}-${course.priceNaira}-${course.isPublished}`}
+            key={`${course.title}-${course.priceNaira}-${course.isPublished}-${course.youtubePlaylistUrl}`}
             initial={{
               title: course.title,
               language: course.language,
               summary: course.summary,
               description: course.description,
+              youtubePlaylistUrl: course.youtubePlaylistUrl,
               level: course.level,
               priceNaira: course.priceNaira,
               isPublished: course.isPublished,

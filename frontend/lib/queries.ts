@@ -17,7 +17,6 @@ import { api } from "./api";
 import type {
   AdminCourse,
   AdminCourseRow,
-  AdminPayment,
   AdminStats,
   AdminStudent,
   Certificate,
@@ -45,7 +44,6 @@ export const queryKeys = {
     courses: ["admin", "courses"] as const,
     course: (id: string) => ["admin", "course", id] as const,
     students: (id: string, page: number) => ["admin", "students", id, page] as const,
-    payments: (page: number) => ["admin", "payments", page] as const,
   },
 };
 
@@ -140,19 +138,14 @@ export function useEnrollFree(slug: string) {
   });
 }
 
-/** Starts a Paystack checkout and sends the browser to Paystack's payment page. */
-export function useCheckout() {
+export function useRedeemAccessCode(slug: string) {
+  const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (courseId: string) =>
-      api<{ authorizationUrl: string; reference: string }>("/payments/checkout", { method: "POST", body: { courseId } }),
-    onSuccess: ({ authorizationUrl }) => {
-      // Only ever redirect to Paystack's own checkout domain.
-      const url = new URL(authorizationUrl);
-      if (url.protocol === "https:" && url.hostname.endsWith("paystack.com")) {
-        window.location.assign(url.toString());
-      } else {
-        throw new Error("Unexpected payment page address");
-      }
+    mutationFn: (code: string) =>
+      api<{ courseSlug: string }>("/access-codes/redeem", { method: "POST", body: { code } }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.course(slug) });
+      queryClient.invalidateQueries({ queryKey: ["me"] });
     },
   });
 }
@@ -187,10 +180,10 @@ export function useAdminStudents(courseId: string, page: number) {
   });
 }
 
-export function useAdminPayments(page: number) {
-  return useQuery({
-    queryKey: queryKeys.admin.payments(page),
-    queryFn: () => api<{ payments: AdminPayment[] } & Paginated>("/admin/payments", { query: { page } }),
+export function useIssueAccessCode() {
+  return useMutation({
+    mutationFn: (input: { courseId: string; email: string }) =>
+      api<{ accessCode: string }>("/admin/access-codes", { method: "POST", body: input }),
   });
 }
 
