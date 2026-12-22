@@ -1,10 +1,9 @@
 "use client";
 
-import Error from "next/error";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";
 
+const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL ?? "https://codelearn-z8ow.onrender.com";
 
 function EyeIcon({ hidden }: { hidden: boolean }) {
 
@@ -28,28 +27,32 @@ function EyeIcon({ hidden }: { hidden: boolean }) {
 
 export default function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false);
-    const [email, setEmail] = useState("")
+  const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [name, setName] = useState("")
-  const router = useRouter()
+  const [isLoading, setIsLoading] = useState(false)
+  const [statusMessage, setStatusMessage] = useState("")
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    setIsLoading(true)
+    setStatusMessage("")
     try {
-      const resp = await fetch("https://codelearn-z8ow.onrender.com/register", {
+      const resp = await fetch(`${apiBaseUrl}/register`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          name: name,
-          email: email,
-          password: password,
+          name,
+          email,
+          password,
         }),
       });
-      console.log(resp)
-      console.log("true")
-      router.push("/login")
-    } catch (error) {
-      console.log(error)
+      const data = await resp.json()
+      setStatusMessage(data.message ?? (resp.ok ? "Check your inbox for a verification email." : "Unable to register. Please try again."))
+    } catch {
+      setStatusMessage("Unable to reach the registration service. Please try again.")
+    } finally {
+      setIsLoading(false)
     }
   }
 
@@ -108,10 +111,11 @@ export default function RegisterPage() {
               <span>I agree to the <a href="#terms">Terms of Service</a> and <a href="#privacy">Privacy Policy</a></span>
             </label>
 
-            <button className="register-submit" type="submit">
-              Create my account
+            <button className="register-submit" type="submit" disabled={isLoading}>
+              {isLoading ? "Sending verification..." : "Create my account"}
               <span aria-hidden="true">→</span>
             </button>
+            <p aria-live="polite">{statusMessage}</p>
           </form>
 
           <div className="register-divider"><span>OR CONTINUE WITH</span></div>

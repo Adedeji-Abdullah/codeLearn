@@ -32,6 +32,9 @@ export default function RegisterPage() {
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [isLoading, setIsLoading] = useState(false)
+  const [isResendingVerification, setIsResendingVerification] = useState(false)
+  const [needsVerification, setNeedsVerification] = useState(false)
+  const [statusMessage, setStatusMessage] = useState("")
   const [oauthProvider, setOauthProvider] = useState<"google" | "github" | null>(null)
 
   const router = useRouter()
@@ -46,8 +49,10 @@ export default function RegisterPage() {
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setIsLoading(true)
+    setStatusMessage("")
+    setNeedsVerification(false)
     try {
-      const resp = await fetch("https://codelearn-z8ow.onrender.com/login", {
+      const resp = await fetch(`${apiBaseUrl}/login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -60,12 +65,32 @@ export default function RegisterPage() {
       localStorage.setItem("accessToken", data.accessToken)
       router.push("/learn")
       } else {
-        router.push("/register")
+        const data = await resp.json()
+        setStatusMessage(data.message ?? "Unable to log in. Please check your details.")
+        setNeedsVerification(data.code === "email_not_verified")
       }
-    } catch (error) {
-      console.log(error)
+    } catch {
+      setStatusMessage("Unable to reach the sign-in service. Please try again.")
     } finally {
       setIsLoading(false)
+    }
+  }
+
+  const handleResendVerification = async () => {
+    setIsResendingVerification(true)
+    setStatusMessage("")
+    try {
+      const resp = await fetch(`${apiBaseUrl}/resend-verification`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      })
+      const data = await resp.json()
+      setStatusMessage(data.message ?? "Unable to resend the verification email.")
+    } catch {
+      setStatusMessage("Unable to reach the email service. Please try again.")
+    } finally {
+      setIsResendingVerification(false)
     }
   }
 
@@ -119,6 +144,12 @@ export default function RegisterPage() {
               {isLoading ? "Logging in..." : "Log into my account"}
               <span aria-hidden="true">{isLoading ? "…" : "→"}</span>
             </button>
+            {statusMessage && <p aria-live="polite">{statusMessage}</p>}
+            {needsVerification && (
+              <button type="button" disabled={isResendingVerification} onClick={handleResendVerification}>
+                {isResendingVerification ? "Sending..." : "Resend verification email"}
+              </button>
+            )}
           </form>
 
           <div className="register-divider"><span>OR CONTINUE WITH</span></div>

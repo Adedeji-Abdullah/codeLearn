@@ -1,5 +1,22 @@
 This is a [Next.js](https://nextjs.org) application with an Express/MongoDB authentication API.
 
+## Email verification
+
+Password-based registration sends a one-hour, single-use verification link. Users must verify their email before signing in. Configure the API's SMTP settings in `.env` (and in the deployed API service):
+
+```env
+SMTP_HOST=
+SMTP_PORT=587
+SMTP_SECURE=false
+SMTP_USER=
+SMTP_PASSWORD=
+SMTP_FROM=
+FRONTEND_URL=http://localhost:3000
+NEXT_PUBLIC_API_URL=http://localhost:8000
+```
+
+Use the SMTP host, port, credentials, and sender address supplied by your email provider. Set `SMTP_SECURE=true` for implicit TLS (usually port 465); port 587 normally uses STARTTLS. Set `FRONTEND_URL` to the public frontend origin in production. Set `NEXT_PUBLIC_API_URL` to the public API origin before building/deploying the frontend. The SMTP credentials are server-only and must not use a `NEXT_PUBLIC_` prefix. If delivery fails, the account remains pending and the user can request another verification email from the sign-in page.
+
 ## Google and GitHub sign-in
 
 Create OAuth applications with Google and GitHub, then add these values to the root `.env` file:

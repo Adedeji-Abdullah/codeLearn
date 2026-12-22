@@ -3,7 +3,8 @@ import cors from 'cors'
 import express from 'express'
 import dotenv from 'dotenv'
 import jwt from 'jsonwebtoken'
-import { randomBytes, timingSafeEqual } from 'node:crypto'
+import nodemailer from 'nodemailer'
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import codeUser from './models/user.js'
 
 const app = express()
@@ -15,6 +16,7 @@ dotenv.config()
 const jwtSecret = process.env.JWT_SECRET
 const apiBaseUrl = process.env.API_BASE_URL ?? `http://localhost:${process.env.PORT ?? 8000}`
 const frontendUrl = process.env.FRONTEND_URL ?? 'http://localhost:3000'
+let smtpTransporter
 const oauthProviders = {
     google: {
         clientId: process.env.GOOGLE_CLIENT_ID,
@@ -30,6 +32,57 @@ const oauthProviders = {
         tokenUrl: 'https://github.com/login/oauth/access_token',
         callbackUrl: new URL('/auth/github/callback', apiBaseUrl).toString()
     }
+}
+
+function getSmtpTransporter() {
+    const { SMTP_HOST, SMTP_USER, SMTP_PASSWORD, SMTP_FROM } = process.env
+    if (!SMTP_HOST || !SMTP_USER || !SMTP_PASSWORD || !SMTP_FROM) {
+        return null
+    }
+
+    const port = Number(process.env.SMTP_PORT ?? 587)
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+        throw new Error('SMTP_PORT must be a valid port number')
+    }
+
+    if (!smtpTransporter) {
+        smtpTransporter = nodemailer.createTransport({
+            host: SMTP_HOST,
+            port,
+            secure: process.env.SMTP_SECURE === undefined
+                ? port === 465
+                : process.env.SMTP_SECURE === 'true',
+            auth: { user: SMTP_USER, pass: SMTP_PASSWORD }
+        })
+    }
+
+    return smtpTransporter
+}
+
+async function sendVerificationEmail(user, token) {
+    const transporter = getSmtpTransporter()
+    if (!transporter) {
+        throw new Error('SMTP email settings are incomplete')
+    }
+
+    const verificationUrl = new URL('/auth/verify-email', frontendUrl)
+    verificationUrl.hash = new URLSearchParams({ token }).toString()
+
+    await transporter.sendMail({
+        from: process.env.SMTP_FROM,
+        to: user.email,
+        subject: 'Verify your CodeLearn email',
+        text: `Hello ${user.name || 'learner'},\n\nVerify your email address by opening this link:\n${verificationUrl}\n\nThis link expires in one hour. If you did not create this account, you can ignore this email.`
+    })
+}
+
+async function saveEmailVerificationToken(user) {
+    const token = randomBytes(32).toString('hex')
+    user.emailVerified = false
+    user.emailVerificationTokenHash = createHash('sha256').update(token).digest('hex')
+    user.emailVerificationExpiresAt = new Date(Date.now() + 60 * 60 * 1000)
+    await user.save()
+    return token
 }
 
 function oauthCallbackUrl(error, accessToken) {
@@ -80,6 +133,7 @@ async function findOrCreateOAuthUser(provider, profile) {
         }
     }
 
+    user.emailVerified = true
     await user.save()
     return user
 }
@@ -259,10 +313,17 @@ app.post('/login', async (req, res) => {
     }
 
     try {
-        const user = await codeUser.findOne({ email: email.trim() })
+        const user = await codeUser.findOne({ email: email.trim().toLowerCase() })
 
         if (!user || user.password !== password) {
             return res.status(401).json({ message: 'Invalid email or password' })
+        }
+
+        if (!user.emailVerified) {
+            return res.status(403).json({
+                code: 'email_not_verified',
+                message: 'Verify your email before logging in'
+            })
         }
 
         if (!jwtSecret) {
@@ -306,19 +367,118 @@ app.post('/register', async (req, res) => {
     const payload = req.body ?? {}
     const {name, email, password} = payload
 
-    if (typeof email !== 'string' || typeof password !== 'string' || !email.trim() || !password) {
-        return res.status(400).json({ message: 'Email and password are required' })
+    if (typeof name !== 'string' || !name.trim() || typeof email !== 'string' || typeof password !== 'string' || !email.trim() || !password) {
+        return res.status(400).json({ message: 'Name, email, and password are required' })
     }
+
+    const normalizedEmail = email.trim().toLowerCase()
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+        return res.status(400).json({ message: 'Enter a valid email address' })
+    }
+
     try {
-        const result = new codeUser(payload)
-        const savingUser = await result.save()
-        console.log(result)
-        console.log("Hi")
-        res.json("register")
+        if (!getSmtpTransporter()) {
+            return res.status(503).json({ message: 'Email verification is not configured on the server' })
+        }
     } catch (error) {
-        console.log(error)
+        console.error('Email verification configuration is invalid:', error)
+        return res.status(503).json({ message: 'Email verification is not configured correctly' })
+    }
+
+    let user
+    let token
+    try {
+        const existingUser = await codeUser.findOne({ email: normalizedEmail })
+        if (existingUser) {
+            return res.status(409).json({ message: 'An account with this email already exists' })
+        }
+
+        user = new codeUser({
+            name: name.trim(),
+            email: normalizedEmail,
+            password,
+            emailVerified: false
+        })
+        token = await saveEmailVerificationToken(user)
+    } catch (error) {
         console.error('Registration failed:', error)
+        if (error?.code === 11000) {
+            return res.status(409).json({ message: 'An account with this email already exists' })
+        }
         return res.status(500).json({ message: 'Unable to register right now' })
+    }
+
+    try {
+        await sendVerificationEmail(user, token)
+        return res.status(201).json({ message: 'Verification email sent. Check your inbox to complete registration.' })
+    } catch (error) {
+        console.error('Registration email delivery failed:', error)
+        return res.status(502).json({ message: 'Unable to send a verification email. Please try again.' })
+    }
+})
+
+app.post('/resend-verification', async (req, res) => {
+    const { email } = req.body ?? {}
+    if (typeof email !== 'string' || !email.trim()) {
+        return res.status(400).json({ message: 'Email is required' })
+    }
+
+    try {
+        if (!getSmtpTransporter()) {
+            return res.status(503).json({ message: 'Email verification is not configured on the server' })
+        }
+
+        const user = await codeUser.findOne({ email: email.trim().toLowerCase() })
+        if (!user || user.emailVerified) {
+            return res.status(200).json({ message: 'If that account needs verification, a new email has been sent.' })
+        }
+
+        const token = await saveEmailVerificationToken(user)
+        try {
+            await sendVerificationEmail(user, token)
+        } catch (error) {
+            console.error('Verification email delivery failed:', error)
+            return res.status(502).json({ message: 'Unable to send a verification email. Please try again.' })
+        }
+        return res.status(200).json({ message: 'If that account needs verification, a new email has been sent.' })
+    } catch (error) {
+        console.error('Unable to prepare verification email:', error)
+        return res.status(500).json({ message: 'Unable to resend the verification email right now' })
+    }
+})
+
+app.post('/verify-email', async (req, res) => {
+    const { token } = req.body ?? {}
+    if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) {
+        return res.status(400).json({ message: 'This verification link is invalid or expired' })
+    }
+
+    try {
+        const tokenHash = createHash('sha256').update(token).digest('hex')
+        const user = await codeUser.findOneAndUpdate(
+            {
+                emailVerificationTokenHash: tokenHash,
+                emailVerificationExpiresAt: { $gt: new Date() },
+                emailVerified: false
+            },
+            {
+                $set: { emailVerified: true },
+                $unset: {
+                    emailVerificationTokenHash: '',
+                    emailVerificationExpiresAt: ''
+                }
+            },
+            { new: true }
+        )
+
+        if (!user) {
+            return res.status(400).json({ message: 'This verification link is invalid or expired' })
+        }
+
+        return res.status(200).json({ message: 'Email verified. You can now sign in.' })
+    } catch (error) {
+        console.error('Email verification failed:', error)
+        return res.status(500).json({ message: 'Unable to verify your email right now' })
     }
 })
 
