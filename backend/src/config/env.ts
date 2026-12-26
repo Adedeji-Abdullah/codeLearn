@@ -70,7 +70,7 @@ const envSchema = z.object({
   SMTP_PASSWORD: z.string().optional(),
   EMAIL_FROM: z.string().default("AL codelearn <no-reply@codelearn.local>"),
 
-  /** Require users to verify their email before signing in with a password. Defaults to true in production. */
+  /** Require users to verify their email before signing in with a password. Disabled unless explicitly enabled. */
   REQUIRE_EMAIL_VERIFICATION: booleanFlag,
 
   /**
@@ -109,4 +109,4 @@ export const allowedOrigins = Array.from(
   new Set([new URL(env.FRONTEND_URL).origin, new URL(env.BETTER_AUTH_URL).origin, ...env.CORS_ORIGINS]),
 );
 
-export const requireEmailVerification = env.REQUIRE_EMAIL_VERIFICATION ?? isProduction;
+export const requireEmailVerification = env.REQUIRE_EMAIL_VERIFICATION ?? false;

@@ -1,7 +1,6 @@
 /**
  * Embeds a YouTube video. We receive only a validated 11-character video ID from
- * the API (never a full URL) and build the embed URL ourselves, using the
- * privacy-friendly youtube-nocookie.com domain.
+ * the API (never a full URL) and build the embed URL ourselves.
  */
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
 
@@ -11,7 +10,7 @@ export function YouTubePlayer({ videoId, title }: { videoId: string; title: stri
   return (
     <div className="video-frame">
       <iframe
-        src={`https://www.youtube-nocookie.com/embed/${videoId}?rel=0&modestbranding=1`}
+        src={`https://www.youtube.com/embed/${videoId}?rel=0&modestbranding=1`}
         title={title}
         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
         allowFullScreen
@@ -29,7 +28,7 @@ export function YouTubePlaylistPlayer({ playlistId, title }: { playlistId: strin
   return (
     <div className="video-frame">
       <iframe
-        src={`https://www.youtube-nocookie.com/embed/videoseries?list=${encodeURIComponent(playlistId)}`}
+        src={`https://www.youtube.com/embed/videoseries?list=${encodeURIComponent(playlistId)}`}
         title={title}
         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
         allowFullScreen
